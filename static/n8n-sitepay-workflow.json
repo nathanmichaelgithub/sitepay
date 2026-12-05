@@ -1,0 +1,333 @@
+{
+ "name": "SitePay automations",
+ "nodes": [
+  {
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "sitepay",
+    "authentication": "headerAuth",
+    "options": {}
+   },
+   "id": "wh",
+   "name": "SitePay webhook",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    200,
+    300
+   ],
+   "webhookId": "sitepay",
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "",
+     "name": "SitePay header auth"
+    }
+   }
+  },
+  {
+   "parameters": {
+    "mode": "manual",
+    "includeOtherFields": true,
+    "assignments": {
+     "assignments": [
+      {
+       "id": "c1",
+       "name": "FROM_EMAIL",
+       "value": "accounts@yourfirm.co.uk",
+       "type": "string"
+      },
+      {
+       "id": "c2",
+       "name": "MANAGER_EMAIL",
+       "value": "manager@yourfirm.co.uk",
+       "type": "string"
+      },
+      {
+       "id": "c3",
+       "name": "PAYROLL_EMAIL",
+       "value": "payroll@yourfirm.co.uk",
+       "type": "string"
+      },
+      {
+       "id": "c4",
+       "name": "EXPLORER_CLUSTER",
+       "value": "devnet",
+       "type": "string"
+      }
+     ]
+    },
+    "options": {}
+   },
+   "id": "cfg",
+   "name": "Settings (edit me)",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    420,
+    300
+   ]
+  },
+  {
+   "parameters": {
+    "rules": {
+     "values": [
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict"
+        },
+        "conditions": [
+         {
+          "leftValue": "={{ $json.body.event }}",
+          "rightValue": "invoice.sent",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "invoice.sent"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict"
+        },
+        "conditions": [
+         {
+          "leftValue": "={{ $json.body.event }}",
+          "rightValue": "record.flagged",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "record.flagged"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict"
+        },
+        "conditions": [
+         {
+          "leftValue": "={{ $json.body.event }}",
+          "rightValue": "invoice.paid",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "invoice.paid"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict"
+        },
+        "conditions": [
+         {
+          "leftValue": "={{ $json.body.event }}",
+          "rightValue": "payout.sent",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "payout.sent"
+      }
+     ]
+    },
+    "options": {
+     "fallbackOutput": "none"
+    }
+   },
+   "id": "sw",
+   "name": "Route by event",
+   "type": "n8n-nodes-base.switch",
+   "typeVersion": 3.2,
+   "position": [
+    640,
+    300
+   ]
+  },
+  {
+   "parameters": {
+    "fromEmail": "={{ $('Settings (edit me)').item.json.FROM_EMAIL }}",
+    "toEmail": "={{ $json.body.job.client_email }}",
+    "subject": "={{ $json.body.invoice.id }} – {{ $json.body.invoice.stage }} for {{ $json.body.job.title }}",
+    "emailFormat": "text",
+    "text": "=Hi {{ $json.body.job.client }},\n\nYour {{ $json.body.invoice.stage }} ({{ Math.round($json.body.invoice.pct * 100) }}%) for {{ $json.body.job.title }}.\n\nAmount: £{{ $json.body.invoice.amount }}\nTerms: {{ $json.body.invoice.terms }}\n\nPay instantly with Solana Pay: {{ $json.body.invoice.pay_url }}\n\nThanks",
+    "options": {}
+   },
+   "id": "e1",
+   "name": "Email invoice",
+   "type": "n8n-nodes-base.emailSend",
+   "typeVersion": 2.1,
+   "position": [
+    900,
+    120
+   ],
+   "credentials": {
+    "smtp": {
+     "id": "",
+     "name": "SMTP account"
+    }
+   }
+  },
+  {
+   "parameters": {
+    "fromEmail": "={{ $('Settings (edit me)').item.json.FROM_EMAIL }}",
+    "toEmail": "={{ $('Settings (edit me)').item.json.MANAGER_EMAIL }}",
+    "subject": "=Flagged: {{ $json.body.worker.name }} – £{{ $json.body.record.value }}",
+    "emailFormat": "text",
+    "text": "={{ $json.body.record.flags.join('\\n') }}\n\nReview and approve in SitePay.",
+    "options": {}
+   },
+   "id": "e2",
+   "name": "Alert manager",
+   "type": "n8n-nodes-base.emailSend",
+   "typeVersion": 2.1,
+   "position": [
+    900,
+    280
+   ],
+   "credentials": {
+    "smtp": {
+     "id": "",
+     "name": "SMTP account"
+    }
+   }
+  },
+  {
+   "parameters": {
+    "fromEmail": "={{ $('Settings (edit me)').item.json.FROM_EMAIL }}",
+    "toEmail": "={{ $json.body.job.client_email }}",
+    "subject": "=Receipt: {{ $json.body.invoice.id }} paid",
+    "emailFormat": "text",
+    "text": "=Thanks – payment received on Solana.\nProof: https://explorer.solana.com/tx/{{ $json.body.invoice.sig }}?cluster={{ $('Settings (edit me)').item.json.EXPLORER_CLUSTER }}",
+    "options": {}
+   },
+   "id": "e3",
+   "name": "Email receipt",
+   "type": "n8n-nodes-base.emailSend",
+   "typeVersion": 2.1,
+   "position": [
+    900,
+    440
+   ],
+   "credentials": {
+    "smtp": {
+     "id": "",
+     "name": "SMTP account"
+    }
+   }
+  },
+  {
+   "parameters": {
+    "fromEmail": "={{ $('Settings (edit me)').item.json.FROM_EMAIL }}",
+    "toEmail": "={{ $('Settings (edit me)').item.json.PAYROLL_EMAIL }}",
+    "subject": "=Paid {{ $json.body.worker.name }} £{{ $json.body.record.value }}",
+    "emailFormat": "text",
+    "text": "=Proof on Solana: {{ $json.body.explorer }}",
+    "options": {}
+   },
+   "id": "e4",
+   "name": "Log payout",
+   "type": "n8n-nodes-base.emailSend",
+   "typeVersion": 2.1,
+   "position": [
+    900,
+    600
+   ],
+   "credentials": {
+    "smtp": {
+     "id": "",
+     "name": "SMTP account"
+    }
+   }
+  }
+ ],
+ "connections": {
+  "SitePay webhook": {
+   "main": [
+    [
+     {
+      "node": "Settings (edit me)",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Settings (edit me)": {
+   "main": [
+    [
+     {
+      "node": "Route by event",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Route by event": {
+   "main": [
+    [
+     {
+      "node": "Email invoice",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Alert manager",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Email receipt",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Log payout",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1"
+ }
+}

@@ -1,0 +1,149 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SitePay — construction pay on Solana</title>
+<link rel="icon" href="icon.svg"><link rel="manifest" href="manifest.json" crossorigin="use-credentials"><meta name="theme-color" content="#14171f">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
+<style>
+:root{--bg:#f6f7f9;--surface:#fff;--text:#14171f;--muted:#5b6170;--border:#e3e6ec;--accent:#9945FF;--accent-fg:#fff;--ok:#0f8a5f;--warn:#b26a00;--bad:#c0392b;--radius:10px;--font:Inter,system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;font-family:var(--font);background:var(--bg);color:var(--text);font-size:14px}
+header{background:#14171f;color:#fff;padding:14px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header h1{font-size:18px;margin:0}header .sub{color:#aab;font-size:12px}
+nav{display:flex;gap:4px;padding:10px 18px;background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:2}
+nav button{border:0;background:none;padding:8px 14px;border-radius:8px;font:inherit;cursor:pointer;color:var(--muted)}
+nav button.on{background:var(--accent);color:#fff}
+main{max-width:1000px;margin:0 auto;padding:16px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:14px}
+.band{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat b{display:block;font-size:22px;font-variant-numeric:tabular-nums}.stat span{color:var(--muted);font-size:12px}
+label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
+input,select{width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font:inherit;background:#fff}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer}
+.btn.sec{background:#fff;color:var(--text);border:1px solid var(--border)}.btn.bad{background:var(--bad)}.btn:disabled{opacity:.5}
+.item{border:1px solid var(--border);border-radius:8px;padding:12px;margin:8px 0;display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.flag{display:inline-block;background:#fff4e0;color:var(--warn);border-radius:6px;padding:2px 8px;margin:4px 4px 0 0;font-size:12px}
+.pill{font-size:11px;font-weight:600;border-radius:20px;padding:2px 8px}
+.paid{background:#e3f6ee;color:var(--ok)}.needs_approval{background:#fff4e0;color:var(--warn)}.ready{background:#eef0ff;color:#3b4bd8}.rejected{background:#fdecea;color:var(--bad)}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:12px;word-break:break-all}
+.muted{color:var(--muted)}a{color:var(--accent)}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#14171f;color:#fff;padding:10px 16px;border-radius:8px;display:none;max-width:90%}
+.hide{display:none}
+.map{height:200px;border-radius:8px;border:1px solid var(--border);margin-top:8px}
+.thumb{max-width:120px;max-height:160px;border:1px solid var(--border);border-radius:6px;cursor:zoom-in;display:block;margin-top:8px}
+.why{background:#f6f2ff;border-radius:8px;padding:8px 10px;margin-top:8px;font-size:13px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.steps div{background:var(--bg);border-radius:8px;padding:10px}.steps b{color:var(--accent)}
+#lightbox{position:fixed;inset:0;background:rgba(0,0,0,.8);display:none;align-items:center;justify-content:center;z-index:9}#lightbox img{max-width:92%;max-height:92%;background:#fff}
+.chk{display:flex;align-items:center;gap:8px;margin-top:10px}.chk input{width:auto}
+</style></head><body>
+<header><svg width="30" height="30" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#9945FF"/><path d="M14 44h36M18 44V26l14-10 14 10v18" stroke="#fff" stroke-width="5" fill="none" stroke-linejoin="round"/><path d="M27 44V33h10v11" stroke="#14F195" stroke-width="5" fill="none"/></svg>
+<div><h1>SitePay</h1><div class="sub">Verify, pay and prove in one step — on Solana devnet</div></div></header>
+<nav><button data-t="worker" class="on">Worker</button><button data-t="manager">Manager</button><button data-t="ledger">Payouts &amp; proof</button><button data-t="invoices">Invoices</button><button data-t="auto">Automations</button></nav>
+<main>
+<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h3 style="margin:0">How it works</h3><button class="btn" id="demo">▶ Play example</button></div>
+<div class="steps" style="margin-top:10px"><div><b>1. Worker</b><br>Logs hours or snaps a receipt photo on their phone. GPS is captured.</div><div><b>2. Auto-check</b><br>Duplicates, wrong location, impossible hours, odd spend, missing proof, budget.</div><div><b>3. Manager</b><br>Sees only flagged items, with the map, the photo and why it was flagged.</div><div><b>4. Solana</b><br>Pays the worker's wallet instantly, with the proof hash on-chain.</div></div><p id="demoMsg" class="muted" style="margin-bottom:0"></p></div>
+<div class="card" id="treasuryCard"></div>
+
+<section id="worker">
+<div class="card"><h3 style="margin-top:0">Submit hours or a receipt</h3>
+<label>Worker</label><select id="w"></select>
+<div class="row"><div><label>Type</label><select id="type"><option value="hours">Hours</option><option value="receipt">Receipt (tools, materials)</option></select></div>
+<div><label>Date</label><input type="date" id="date"></div></div>
+<label>Site</label><select id="site"></select>
+<div id="hoursF"><label>Hours worked</label><input type="number" id="hours" value="8" step="0.5" min="0"></div>
+<div id="recF" class="hide"><div class="row"><div><label>Amount (£)</label><input type="number" id="amount" value="45" step="0.01"></div><div><label>Vendor</label><input id="vendor" value="Screwfix"></div></div>
+<label>Item</label><input id="item" value="Fixings"></div><label>Photo (receipt, or work done)</label><input type="file" id="photo" accept="image/*" capture="environment"><img id="prev" class="thumb hide"><label>Note for the manager (optional)</label><input id="note" placeholder="e.g. picked up materials from the yard">
+<label>Location</label><select id="loc"><option value="site">On site (GPS matches)</option><option value="off">Off site (8 km away)</option><option value="gps">Use my phone GPS</option></select>
+<div style="margin-top:14px"><button class="btn" id="submit">Submit</button></div>
+<p class="muted" style="font-size:12px">Every record is checked automatically for duplicates, wrong location, impossible hours, out-of-pattern spend, missing proof and budget breaches. Clean records pay out on Solana instantly; flagged ones go to the manager.</p></div>
+<div class="card"><h3 style="margin-top:0">My recent records</h3><div id="mine"></div></div>
+</section>
+
+<section id="manager" class="hide">
+<div class="card band" id="stats"></div>
+<div class="card"><h3 style="margin-top:0">Flagged — needs your approval</h3><div id="queue"></div></div>
+<div class="card"><h3 style="margin-top:0">Clean — auto-paying</h3><div id="ready"></div></div>
+</section>
+
+<section id="ledger" class="hide">
+<div class="card"><h3 style="margin-top:0">On-chain payouts</h3><p class="muted">Each payout is a Solana transfer to the worker's wallet with a memo carrying the record's SHA-256 proof hash and, for flagged items, the manager's approval. Anyone can verify it on the explorer; nobody can edit it.</p><div id="paid"></div></div>
+<div class="card"><button class="btn sec" id="reset">Reset demo data</button></div>
+</section>
+<section id="invoices" class="hide">
+<div class="card"><h3 style="margin-top:0">New job — 3 staged invoices</h3>
+<p class="muted" style="margin-top:0">Follows the usual UK building-contract pattern: a small <b>deposit</b> (10–25%) to book the slot and buy first materials, a <b>progress payment</b> at an agreed milestone, and a <b>final payment</b> on practical completion once snagging is signed off. SitePay uses 20% / 50% / 30%. The client pays each invoice with Solana Pay; it is marked paid automatically when the transfer lands.</p>
+<div class="row"><div><label>Client</label><input id="jc" value="James Carter"></div><div><label>Client email</label><input id="je" value="james@example.com"></div></div>
+<label>Job</label><input id="jt" value="Loft conversion, 7 Mill Lane"><div class="row"><div><label>Site</label><select id="js"></select></div><div><label>Contract total (£)</label><input type="number" id="jv" value="18000"></div></div>
+<div style="margin-top:12px"><button class="btn" id="newjob">Create job &amp; send deposit invoice</button></div></div>
+<div id="jobs"></div></section>
+<section id="auto" class="hide"><div class="card"><h3 style="margin-top:0">n8n automation</h3>
+<p class="muted" style="margin-top:0">SitePay posts every event to your n8n Webhook node as JSON: <span class="mono">invoice.sent</span>, <span class="mono">invoice.paid</span>, <span class="mono">record.flagged</span>, <span class="mono">payout.sent</span>. Use it to email invoices to clients, ping the manager on WhatsApp/Slack when something is flagged, or push paid invoices into Xero.</p>
+<label>n8n Webhook URL (Production URL of a Webhook node, method POST)</label><input id="wh" placeholder="https://your-n8n.example.com/webhook/sitepay"><label>Shared secret (sent as header X-SitePay-Token)</label><input id="whk" type="password" placeholder="same value as the n8n Header Auth credential">
+<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="savewh">Save &amp; send test event</button><a class="btn sec" href="n8n-sitepay-workflow.json" download style="text-decoration:none">Download n8n workflow</a></div>
+<ol class="muted" style="font-size:13px"><li>In n8n: Workflows → Import from file → pick the downloaded JSON.</li><li>On the Webhook node, create a Header Auth credential: name <span class="mono">X-SitePay-Token</span>, value = a secret. Paste the same secret above.</li><li>Copy the Webhook node's Production URL, paste it above.</li><li>Edit the "Settings (edit me)" node with your real addresses, pick an SMTP credential on the 4 email nodes, activate, then Save here to send a test event.</li></ol></div></section>
+<p class="muted" style="text-align:center;font-size:12px">Demo scale: £1 = 0.00001 SOL on devnet · <a href="https://app.devin.ai/sessions/15c2287526bd4f02a468108d99ac2a1e" target="_blank">Request changes</a></p>
+</main><div class="toast" id="toast"></div><div id="lightbox" onclick="this.style.display='none'"><img id="lbimg"></div>
+<script>
+let S=null;const $=id=>document.getElementById(id);
+const ex=(s,t='tx')=>`https://explorer.solana.com/${t}/${s}?cluster=devnet`;
+function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',3500)}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));['worker','manager','ledger','invoices','auto'].forEach(s=>$(s).classList.toggle('hide',s!==b.dataset.t));if(b.dataset.t==='manager'){document.querySelectorAll('.map').forEach(el=>{if(el._m)el._m.invalidateSize()});drawMaps()}});
+$('type').onchange=()=>{const h=$('type').value==='hours';$('hoursF').classList.toggle('hide',!h);$('recF').classList.toggle('hide',h)};
+$('date').value=new Date().toISOString().slice(0,10);
+async function api(p,b){const r=await fetch(p,b?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)}:{});return r.json()}
+const WHY={'Wrong location':'The GPS at submission was outside the 500 m site geofence (purple circle). Check if the worker was collecting materials or working off-site.','Impossible hours':'More than 14 hours logged for one worker on one day. Usually a typo (e.g. 19 instead of 9) or padding.','Duplicate':'Same vendor, amount and date as an earlier receipt. Likely submitted twice.','Out-of-pattern':'Far above the team\'s normal receipt size. Confirm the purchase was agreed.','Missing proof':'No photo attached. Without a receipt the contractor would have to deduct 20% CIS.','Budget breach':'This item takes the site over its budget for the period.'};
+function why(r){return r.flags.map(f=>{const k=Object.keys(WHY).find(k=>f.startsWith(k));return `<div class="why"><b>⚑ ${f}</b><br>${WHY[k]||''}</div>`}).join('')}
+const maps={};
+function drawMaps(){if(!window.L)return;document.querySelectorAll('.map').forEach(el=>{if(el._m||!el.offsetWidth)return;const r=S.records.find(x=>x.id==el.dataset.id);const c=S.site_coords[r.site];const m=L.map(el,{scrollWheelZoom:false,attributionControl:false});el._m=m;L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(m);L.circle(c,{radius:500,color:'#9945FF',fillOpacity:.08}).addTo(m);L.marker(c).addTo(m).bindTooltip('Site: '+r.site);const p=[r.lat,r.lng];L.circleMarker(p,{radius:8,color:r.flags.some(f=>f.startsWith('Wrong'))?'#c0392b':'#0f8a5f',fillOpacity:.9}).addTo(m).bindTooltip('Submitted here'+(r.dist_m!=null?' ('+(r.dist_m>=1000?(r.dist_m/1000).toFixed(1)+' km':r.dist_m+' m')+' from site)':''),{permanent:true});m.fitBounds(L.latLngBounds([c,p]).pad(0.6),{maxZoom:16})})}
+function lb(src){$('lbimg').src=src;$('lightbox').style.display='flex'}
+const label={paid:'Paid on Solana',needs_approval:'Needs approval',ready:'Clean — paying',rejected:'Rejected'};
+function desc(r){const w=S.workers[r.worker];return r.type==='hours'?`${w.name} · ${r.hours}h on ${r.date} · ${r.site}`:`${w.name} · ${r.vendor}: ${r.item||''} on ${r.date} · ${r.site}`}
+function card(r,actions){return `<div class="item"><div style="flex:1;min-width:220px"><div><b>#${r.id} £${r.value.toFixed(2)}</b> <span class="pill ${r.status}">${label[r.status]}</span></div><div class="muted">${desc(r)}</div>
+${actions?why(r):r.flags.map(f=>`<span class="flag">⚑ ${f}</span>`).join('')}${r.note?`<div class="muted" style="font-size:12px;margin-top:4px">Worker note: “${r.note}”</div>`:''}${actions?`<div style="display:flex;gap:10px;flex-wrap:wrap"><div style="flex:1;min-width:220px"><div class="map" data-id="${r.id}"></div></div>${r.photo_data?`<img class="thumb" src="${r.photo_data}" onclick="lb(this.src)">`:'<div class="why" style="align-self:flex-start">No photo</div>'}</div>`:(r.photo_data?`<img class="thumb" style="max-width:60px" src="${r.photo_data}" onclick="lb(this.src)">`:'')}${r.approved_by?`<div class="muted" style="font-size:12px;margin-top:4px">Approved by ${r.approved_by}</div>`:''}
+${r.sig?`<div class="mono" style="margin-top:6px">Proof tx: <a target="_blank" href="${ex(r.sig)}">${r.sig.slice(0,20)}…</a></div>`:''}
+${r.pay_error?`<div style="color:var(--bad);font-size:12px;margin-top:4px">Payout pending: ${r.pay_error.includes('debit')||r.pay_error.includes('insufficient')||r.pay_error.includes('no record')||r.pay_error.includes('fees')?'treasury needs devnet SOL':r.pay_error}</div>`:''}</div>${actions||''}</div>`}
+function render(){
+ const bal=S.balance==null?'?':(S.balance/1e9).toFixed(4);
+ $('treasuryCard').innerHTML=`<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><div><b>Company treasury</b> <span class="muted">(Solana devnet)</span><div class="mono"><a target="_blank" href="${ex(S.treasury,'address')}">${S.treasury}</a></div></div><div style="text-align:right"><b style="font-size:20px">${bal} SOL</b>${S.balance<5e6?`<div style="font-size:12px"><a target="_blank" href="https://faucet.solana.com/">Fund it at faucet.solana.com</a> (paste the address)</div>`:''}</div></div>`;
+ const wsel=$('w'),cur=wsel.value;wsel.innerHTML=S.workers.map((w,i)=>`<option value="${i}">${w.name} — £${w.rate}/h</option>`).join('');if(cur)wsel.value=cur;
+ const ssel=$('site'),cs=ssel.value;ssel.innerHTML=S.sites.map(s=>`<option>${s}</option>`).join('');if(cs)ssel.value=cs;
+ const R=[...S.records].reverse();
+ $('mine').innerHTML=R.filter(r=>r.worker==wsel.value).slice(0,6).map(r=>card(r)).join('')||'<p class="muted">None yet</p>';
+ const q=R.filter(r=>r.status==='needs_approval');
+ $('queue').innerHTML=q.map(r=>card(r,`<div style="display:flex;gap:6px"><button class="btn" onclick="act('approve',${r.id})">Approve &amp; pay</button><button class="btn bad" onclick="act('reject',${r.id})">Reject</button></div>`)).join('')||'<p class="muted">Nothing flagged 🎉</p>';
+ const rd=R.filter(r=>r.status==='ready');
+ $('ready').innerHTML=(rd.length?`<button class="btn sec" onclick="act('pay_ready')">Retry payouts</button>`:'')+(rd.map(r=>card(r)).join('')||'<p class="muted">All clean records are paid.</p>');
+ const pd=R.filter(r=>r.status==='paid');
+ $('paid').innerHTML=pd.map(r=>card(r)+`<div class="mono muted" style="margin:-4px 0 10px 4px">To ${S.workers[r.worker].name}: <a target="_blank" href="${ex(S.workers[r.worker].wallet,'address')}">${S.workers[r.worker].wallet.slice(0,16)}…</a> · ${(r.lamports/1e9).toFixed(5)} SOL · proof sha256 ${r.hash.slice(0,24)}…</div>`).join('')||'<p class="muted">No payouts yet. Fund the treasury, then approve items.</p>';
+ setTimeout(drawMaps,50);renderInv();
+ const sum=a=>a.reduce((s,r)=>s+r.value,0).toFixed(2);
+ $('stats').innerHTML=`<div class="stat"><b>${S.records.length}</b><span>Records checked</span></div><div class="stat"><b>${q.length}</b><span>Flagged for you</span></div><div class="stat"><b>£${sum(pd)}</b><span>Paid on Solana</span></div><div class="stat"><b>£${sum(R.filter(r=>r.status==='rejected'))}</b><span>Blocked (rejected)</span></div>`;
+}
+let last='';async function load(){const n=await api('/api/state');const k=JSON.stringify([n.records.map(r=>[r.id,r.status,r.sig]),n.balance,n.invoices.map(i=>[i.id,i.status]),n.webhook]);S=n;if(k!==last){last=k;render()}}
+async function act(a,id){toast(a==='approve'?'Approving and paying on Solana…':'Working…');await api('/api/'+a,{id});await load();if(a==='approve'){const r=S.records.find(x=>x.id===id);toast(r.sig?'Paid ✓ proof on Solana':'Approved — payout pending (treasury needs devnet SOL)')}}
+$('w').onchange=render;
+const ist={scheduled:['Scheduled','ready'],sent:['Sent — awaiting payment','needs_approval'],paid:['Paid on Solana','paid']};
+function qr(t){if(!window.qrcode)return '';const q=qrcode(0,'M');q.addData(t);q.make();return q.createImgTag(3,6)}
+function renderInv(){const js=$('js'),v=js.value;js.innerHTML=S.sites.map(s=>`<option>${s}</option>`).join('');if(v)js.value=v;if(document.activeElement!==$('wh'))$('wh').value=S.webhook||'';
+ $('jobs').innerHTML=[...S.jobs].reverse().map(j=>{const inv=S.invoices.filter(i=>i.job===j.id);const paid=inv.filter(i=>i.status==='paid').reduce((a,i)=>a+i.amount,0);
+ return `<div class="card"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px"><div><b>${j.title}</b><div class="muted">${j.client} · ${j.client_email} · ${j.site}</div></div><div style="text-align:right"><b>£${j.total.toLocaleString()}</b><div class="muted">£${paid.toLocaleString()} paid</div></div></div>
+ ${inv.map(i=>`<div class="item"><div style="flex:1;min-width:220px"><div><b>${i.id} · ${i.stage} (${Math.round(i.pct*100)}%)</b> <span class="pill ${ist[i.status][1]}">${ist[i.status][0]}</span></div><div><b style="font-size:18px">£${i.amount.toLocaleString(undefined,{minimumFractionDigits:2})}</b> <span class="muted mono">= ${(i.lamports/1e9).toFixed(5)} SOL</span></div><div class="muted" style="font-size:12px">${i.terms}</div>
+ ${i.status==='sent'?`<div class="mono" style="margin-top:6px"><a href="${i.pay_url}">Open in wallet (Solana Pay)</a></div><div class="muted" style="font-size:12px">Watching reference ${i.reference.slice(0,10)}… on-chain</div>`:''}
+ ${i.sig?`<div class="mono" style="margin-top:6px">Paid: <a target="_blank" href="${ex(i.sig)}">${i.sig.slice(0,20)}…</a></div>`:''}</div>
+ <div>${i.status==='scheduled'?`<button class="btn" onclick="sendInv('${i.id}')">${i.stage==='Final payment'?'Completion signed off → send':'Milestone reached → send'}</button>`:''}${i.status==='sent'?qr(i.pay_url):''}</div></div>`).join('')}</div>`}).join('')}
+async function sendInv(id){await api('/api/invoice_send',{id});await load();toast(id+' sent to client')}
+$('newjob').onclick=async()=>{await api('/api/job',{client:$('jc').value,client_email:$('je').value,title:$('jt').value,site:$('js').value,total:$('jv').value});await load();toast('Job created — deposit invoice sent')};
+$('savewh').onclick=async()=>{await api('/api/webhook',{url:$('wh').value,token:$('whk').value});await load();toast($('wh').value?'Saved — test event sent to n8n':'Webhook cleared')};let photoData=null;
+$('photo').onchange=()=>{const f=$('photo').files[0];if(!f)return;const img=new Image();img.onload=()=>{const sc=Math.min(1,700/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=img.width*sc;c.height=img.height*sc;c.getContext('2d').drawImage(img,0,0,c.width,c.height);photoData=c.toDataURL('image/jpeg',.7);$('prev').src=photoData;$('prev').classList.remove('hide')};img.src=URL.createObjectURL(f)};
+$('demo').onclick=async()=>{const site=S.sites[0],c=S.site_coords[site];$('demoMsg').textContent='Example: Aisha snaps a £185 receipt for timber, but she is 3 km from site…';
+ const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="320"><rect width="240" height="320" fill="#fffdf6"/><text x="120" y="40" font-family="monospace" font-size="18" text-anchor="middle" font-weight="bold">JEWSON</text><text x="20" y="110" font-family="monospace" font-size="12">${$('date').value}</text><text x="20" y="140" font-family="monospace" font-size="12">Timber 4x2 x20</text><text x="220" y="140" font-family="monospace" font-size="12" text-anchor="end">185.00</text><text x="20" y="195" font-family="monospace" font-size="14" font-weight="bold">TOTAL GBP</text><text x="220" y="195" font-family="monospace" font-size="14" text-anchor="end" font-weight="bold">185.00</text></svg>`;
+ await api('/api/submit',{worker:1,type:'receipt',date:$('date').value,site,lat:c[0]+0.027,lng:c[1],amount:185,vendor:'Jewson',item:'Timber 4x2 x20',photo:true,photo_data:'data:image/svg+xml;base64,'+btoa(svg),note:'Picked up timber from the Jewson yard on the way in'});
+ await load();setTimeout(()=>{document.querySelector('nav button[data-t=manager]').click();$('demoMsg').textContent='→ It was flagged and sent to the manager. Open the top item: map, photo and reason. Approve to pay on Solana.';setTimeout(drawMaps,100);window.scrollTo({top:document.getElementById('queue').offsetTop-80,behavior:'smooth'})},1200)};
+$('submit').onclick=async()=>{const b=$('submit');b.disabled=true;
+ const site=$('site').value,c=S.site_coords[site];let lat=c[0]+0.0002,lng=c[1]-0.0002;
+ if($('loc').value==='off'){lat=c[0]+0.072}
+ if($('loc').value==='gps'){try{const p=await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,no,{timeout:8000}));lat=p.coords.latitude;lng=p.coords.longitude}catch(e){toast('GPS unavailable, using site location')}}
+ const body={worker:+$('w').value,type:$('type').value,date:$('date').value,site,lat,lng,hours:$('hours').value,amount:$('amount').value,vendor:$('vendor').value,item:$('item').value,photo:$('type').value==='hours'||!!photoData,photo_data:photoData,note:$('note').value};
+ await api('/api/submit',body);photoData=null;$('photo').value='';$('prev').classList.add('hide');$('note').value='';await load();b.disabled=false;const r=S.records[S.records.length-1];
+ toast(r.status==='paid'?'Clean ✓ paid instantly on Solana':r.flags.length?`Flagged: ${r.flags[0]} — sent to manager`:'Clean ✓ payout pending treasury funding')};
+$('reset').onclick=async()=>{if(confirm('Reset demo data?')){await api('/api/reset',{});await load();toast('Reset')}};
+load();setInterval(load,10000);
+</script></body></html>
